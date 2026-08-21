@@ -1,0 +1,41 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Dairy Weighing Automation{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'weighing/style.css' %}">
+</head>
+<body>
+    <header class="site-header">
+        <div>
+            <div class="brand">Dairy Weighing Automation</div>
+            <div class="subtitle">Hardware-integrated portfolio demo</div>
+        </div>
+        <nav>
+            <a href="{% url 'dashboard' %}">Weighment</a>
+            <a href="{% url 'records' %}">Records</a>
+            <a href="{% url 'sync' %}">Sync</a>
+        </nav>
+    </header>
+
+    <main class="page">
+        {% if messages %}
+            <div class="messages">
+                {% for message in messages %}
+                    <div class="message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer>
+        Portfolio demo · Python · Django · PySerial
+    </footer>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

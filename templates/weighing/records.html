@@ -1,0 +1,90 @@
+{% extends "weighing/base.html" %}
+{% block title %}Records · Dairy Automation{% endblock %}
+
+{% block content %}
+<section class="hero compact">
+    <div>
+        <span class="eyebrow">DATA VISIBILITY</span>
+        <h1>Weighment Records</h1>
+        <p>Compare the local offline queue with records already synchronized to the server database.</p>
+    </div>
+</section>
+
+<section class="card">
+    <div class="section-heading">
+        <div>
+            <h2>Local Database</h2>
+            <p>Rows waiting for synchronization.</p>
+        </div>
+        <span class="count-badge">{{ local_rows|length }} shown</span>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th><th>Shift</th><th>Center</th><th>Sample</th>
+                    <th>Milk</th><th>Cans</th><th>Capacity</th><th>Weight</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in local_rows %}
+                <tr>
+                    <td>{{ row.date }}</td>
+                    <td>{{ row.shift }}</td>
+                    <td>{{ row.center_code }} - {{ row.center_name }}</td>
+                    <td>{{ row.sample_code }}</td>
+                    <td>{{ row.milk_type }}</td>
+                    <td>{{ row.cans }}</td>
+                    <td>{{ row.can_capacity }} kg</td>
+                    <td>{{ row.quantity }} kg</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="empty">No local rows.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card">
+    <div class="section-heading">
+        <div>
+            <h2>Server Database</h2>
+            <p>Rows already synchronized to the demo server database.</p>
+        </div>
+        <span class="count-badge">{{ server_rows|length }} shown</span>
+    </div>
+
+    {% if server_error %}
+        <div class="message error">Server database unavailable: {{ server_error }}</div>
+    {% endif %}
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th><th>Shift</th><th>Center</th><th>Sample</th>
+                    <th>Milk</th><th>Cans</th><th>Capacity</th><th>Weight</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in server_rows %}
+                <tr>
+                    <td>{{ row.date }}</td>
+                    <td>{{ row.shift }}</td>
+                    <td>{{ row.center_code }} - {{ row.center_name }}</td>
+                    <td>{{ row.sample_code }}</td>
+                    <td>{{ row.milk_type }}</td>
+                    <td>{{ row.cans }}</td>
+                    <td>{{ row.can_capacity }} kg</td>
+                    <td>{{ row.quantity }} kg</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="empty">No server rows.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

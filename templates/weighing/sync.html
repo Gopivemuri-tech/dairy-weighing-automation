@@ -1,0 +1,52 @@
+{% extends "weighing/base.html" %}
+{% block title %}Sync · Dairy Automation{% endblock %}
+
+{% block content %}
+<section class="hero compact">
+    <div>
+        <span class="eyebrow">OFFLINE → SERVER</span>
+        <h1>Database Synchronization</h1>
+        <p>Push locally captured weighment records after the server database becomes available.</p>
+    </div>
+</section>
+
+<section class="card">
+    <div class="status-grid">
+        <div class="metric">
+            <span>Server Status</span>
+            {% if server_ok %}
+                <strong class="good">Connected</strong>
+            {% else %}
+                <strong class="bad">Unavailable</strong>
+            {% endif %}
+        </div>
+        <div class="metric">
+            <span>Pending Local Rows</span>
+            <strong>{{ pending_count }}</strong>
+        </div>
+        <div class="metric">
+            <span>Server Rows</span>
+            <strong>{{ server_count }}</strong>
+        </div>
+    </div>
+
+    {% if server_error %}
+        <div class="inline-note">Connection detail: {{ server_error }}</div>
+    {% endif %}
+
+    <div class="sync-flow">
+        <div class="flow-box">Local DB</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box">Validation & update_or_create</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box">Server DB</div>
+    </div>
+
+    <form method="post" class="button-row end">
+        {% csrf_token %}
+        <button type="submit" class="button primary" {% if not server_ok %}disabled{% endif %}>
+            Push Pending Records
+        </button>
+    </form>
+</section>
+{% endblock %}

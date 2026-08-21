@@ -1,0 +1,414 @@
+{% extends "weighing/base.html" %}
+{% block title %}Weighment · Dairy Automation{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div>
+        <span class="eyebrow">REAL-WORLD AUTOMATION</span>
+        <h1>Milk Weighment Entry</h1>
+        <p>Capture live scale readings, validate collection data and save locally for later synchronization.</p>
+    </div>
+    <span class="mode-badge">{{ mode|upper }} MODE</span>
+</section>
+
+<form method="post" id="weighmentForm">
+    {% csrf_token %}
+
+    <section class="card">
+        <div class="section-heading">
+            <div>
+                <h2>Collection Details</h2>
+                <p>Date, shift and milk source apply to the complete batch.</p>
+            </div>
+        </div>
+
+        <div class="form-grid">
+            <label>
+                <span>Date</span>
+                <input type="date" id="dateInput" name="date" value="{{ today }}" required>
+            </label>
+
+            <label>
+                <span>Shift</span>
+                <select id="shiftInput" name="shift">
+                    <option value="AM" {% if current_shift == "AM" %}selected{% endif %}>AM</option>
+                    <option value="PM" {% if current_shift == "PM" %}selected{% endif %}>PM</option>
+                </select>
+            </label>
+
+            <label>
+                <span>Source</span>
+                <select name="source">
+                    <option value="GOOD">Good Milk</option>
+                    <option value="SOUR">Sour Milk</option>
+                </select>
+            </label>
+
+            <label>
+                <span>Milk Type</span>
+                <select id="milkTypeInput" name="milk_type">
+                    <option value="CM">Cow Milk</option>
+                    <option value="BM">Buffalo Milk</option>
+                </select>
+            </label>
+        </div>
+    </section>
+
+    <section class="card scale-card">
+        <div class="scale-controls">
+            <div>
+                <span class="eyebrow">WEIGHT AUTOMATION</span>
+                <h2>Scale Connection</h2>
+            </div>
+
+            <div class="button-row">
+                <button type="button" class="button primary" id="connectButton">Connect Scale</button>
+                <button type="button" class="button danger" id="stopButton" disabled>Stop</button>
+            </div>
+        </div>
+
+        <div class="status-grid">
+            <div class="metric">
+                <span>Status</span>
+                <strong id="scaleStatus">Not connected</strong>
+            </div>
+            <div class="metric">
+                <span>Live Weight</span>
+                <strong><b id="liveWeight">0.00</b> kg</strong>
+            </div>
+            <div class="metric">
+                <span>Total Cans</span>
+                <strong id="totalCans">0</strong>
+            </div>
+            <div class="metric">
+                <span>Last Sample</span>
+                <strong id="lastSample">—</strong>
+            </div>
+        </div>
+
+        <div class="port-row">
+            <label>
+                <span>Preferred Port</span>
+                <input type="text" id="portInput" value="COM3" placeholder="COM3">
+            </label>
+            <p>Demo mode works without hardware. Real mode uses PySerial and automatically checks detected COM ports.</p>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="section-heading">
+            <div>
+                <h2>Current Weighment</h2>
+                <p>Weight is read-only and comes from the scale connection.</p>
+            </div>
+        </div>
+
+        <div class="entry-grid" id="currentRow">
+            <label>
+                <span>Center</span>
+                <select id="centerSelect">
+                    <option value="">Select center</option>
+                    {% for center in centers %}
+                    <option value="{{ center.code }}" data-name="{{ center.name }}" data-route="{{ center.route_code }}">
+                        {{ center.code }} - {{ center.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label>
+                <span>Sample Code</span>
+                <input type="number" id="sampleInput" min="1" placeholder="e.g. 101">
+            </label>
+
+            <label>
+                <span>Can Capacity</span>
+                <select id="capacityInput">
+                    <option value="40">40 kg</option>
+                    <option value="42">42 kg</option>
+                    <option value="45">45 kg</option>
+                </select>
+            </label>
+
+            <label>
+                <span>No. of Cans</span>
+                <input type="number" id="cansInput" min="1" value="1">
+            </label>
+
+            <label>
+                <span>Qty / Weight</span>
+                <input type="number" id="quantityInput" step="0.01" value="0.00" readonly class="readonly">
+            </label>
+        </div>
+
+        <div class="inline-note" id="capacityNote">
+            Maximum allowed weight: <strong>40.00 kg</strong>
+        </div>
+
+        <div class="button-row end">
+            <button type="button" class="button secondary" id="addRowButton">Add to Batch</button>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="section-heading">
+            <div>
+                <h2>Batch</h2>
+                <p>Review rows before saving them to the local database.</p>
+            </div>
+            <span class="count-badge"><span id="rowCount">0</span> rows</span>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Center</th>
+                        <th>Sample</th>
+                        <th>Milk</th>
+                        <th>Capacity</th>
+                        <th>Cans</th>
+                        <th>Weight</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="batchBody">
+                    <tr id="emptyRow">
+                        <td colspan="7" class="empty">No rows added yet.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="button-row end">
+            <button type="submit" class="button primary">Save Batch Locally</button>
+        </div>
+    </section>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+    const mode = "{{ mode|escapejs }}";
+    const connectButton = document.getElementById("connectButton");
+    const stopButton = document.getElementById("stopButton");
+    const scaleStatus = document.getElementById("scaleStatus");
+    const liveWeight = document.getElementById("liveWeight");
+    const quantityInput = document.getElementById("quantityInput");
+    const portInput = document.getElementById("portInput");
+    const centerSelect = document.getElementById("centerSelect");
+    const sampleInput = document.getElementById("sampleInput");
+    const capacityInput = document.getElementById("capacityInput");
+    const cansInput = document.getElementById("cansInput");
+    const capacityNote = document.getElementById("capacityNote");
+    const addRowButton = document.getElementById("addRowButton");
+    const batchBody = document.getElementById("batchBody");
+    const rowCount = document.getElementById("rowCount");
+    const milkTypeInput = document.getElementById("milkTypeInput");
+    const dateInput = document.getElementById("dateInput");
+    const shiftInput = document.getElementById("shiftInput");
+    const totalCans = document.getElementById("totalCans");
+    const lastSample = document.getElementById("lastSample");
+
+    let timer = null;
+    let batchIndex = 0;
+
+    function csrfToken() {
+        return document.querySelector('[name=csrfmiddlewaretoken]').value;
+    }
+
+    function maximumAllowed() {
+        const capacity = Number(capacityInput.value || 0);
+        const cans = Number(cansInput.value || 0);
+        return capacity * cans;
+    }
+
+    function updateCapacityNote() {
+        capacityNote.innerHTML = `Maximum allowed weight: <strong>${maximumAllowed().toFixed(2)} kg</strong>`;
+    }
+
+    function updateSummary() {
+        const params = new URLSearchParams({
+            date: dateInput.value,
+            shift: shiftInput.value,
+        });
+
+        fetch(`/last-sample/?${params}`)
+            .then(response => response.json())
+            .then(data => {
+                totalCans.textContent = data.total_cans ?? 0;
+                lastSample.textContent = data.sample_code || "—";
+            })
+            .catch(() => {});
+    }
+
+    async function pollWeight() {
+        const params = new URLSearchParams({
+            mode: mode,
+            port: portInput.value || "COM3",
+        });
+
+        try {
+            const response = await fetch(`/read-weight/?${params.toString()}`, {
+                headers: {"X-Requested-With": "XMLHttpRequest"}
+            });
+            const data = await response.json();
+
+            if (data.ok && data.weight !== null) {
+                const value = Number(data.weight).toFixed(2);
+                liveWeight.textContent = value;
+                quantityInput.value = value;
+                scaleStatus.textContent = `Connected · ${data.port}`;
+                scaleStatus.className = "good";
+            } else if (data.ok) {
+                scaleStatus.textContent = "Connected · waiting for reading";
+                scaleStatus.className = "warn";
+            } else {
+                scaleStatus.textContent = "Not connected";
+                scaleStatus.className = "bad";
+            }
+        } catch (error) {
+            scaleStatus.textContent = "Connection error";
+            scaleStatus.className = "bad";
+        }
+    }
+
+    function startPolling() {
+        if (timer) return;
+        connectButton.disabled = true;
+        stopButton.disabled = false;
+        scaleStatus.textContent = "Connecting...";
+        pollWeight();
+        timer = setInterval(pollWeight, 250);
+    }
+
+    function stopPolling() {
+        if (timer) {
+            clearInterval(timer);
+            timer = null;
+        }
+        connectButton.disabled = false;
+        stopButton.disabled = true;
+        scaleStatus.textContent = "Stopped";
+        scaleStatus.className = "";
+    }
+
+    function resetCurrentRow() {
+        sampleInput.value = "";
+        cansInput.value = "1";
+        quantityInput.value = Number(liveWeight.textContent || 0).toFixed(2);
+        updateCapacityNote();
+        sampleInput.focus();
+    }
+
+    function escapeHtml(value) {
+        return String(value)
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#039;");
+    }
+
+    addRowButton.addEventListener("click", () => {
+        const centerOption = centerSelect.options[centerSelect.selectedIndex];
+        const centerCode = centerSelect.value;
+        const centerLabel = centerOption ? centerOption.textContent.trim() : "";
+        const sample = sampleInput.value.trim();
+        const capacity = Number(capacityInput.value);
+        const cans = Number(cansInput.value);
+        const quantity = Number(quantityInput.value);
+        const milkType = milkTypeInput.value;
+
+        if (!centerCode) {
+            alert("Select a center.");
+            centerSelect.focus();
+            return;
+        }
+
+        if (!sample || Number(sample) <= 0) {
+            alert("Enter a valid sample code.");
+            sampleInput.focus();
+            return;
+        }
+
+        if (!cans || cans <= 0) {
+            alert("Number of cans must be greater than zero.");
+            cansInput.focus();
+            return;
+        }
+
+        if (!quantity || quantity <= 0) {
+            alert("Connect the scale and capture a valid weight.");
+            return;
+        }
+
+        if (quantity > capacity * cans) {
+            alert(`Over Weight of Capacity. Maximum allowed is ${(capacity * cans).toFixed(2)} kg.`);
+            return;
+        }
+
+        document.getElementById("emptyRow")?.remove();
+
+        const tr = document.createElement("tr");
+        tr.dataset.index = batchIndex++;
+        tr.innerHTML = `
+            <td>${escapeHtml(centerLabel)}
+                <input type="hidden" name="center_code[]" value="${escapeHtml(centerCode)}">
+            </td>
+            <td>${escapeHtml(sample)}
+                <input type="hidden" name="sample_code[]" value="${escapeHtml(sample)}">
+            </td>
+            <td>${escapeHtml(milkType)}</td>
+            <td>${capacity} kg
+                <input type="hidden" name="can_capacity[]" value="${capacity}">
+            </td>
+            <td>${cans}
+                <input type="hidden" name="cans[]" value="${cans}">
+            </td>
+            <td>${quantity.toFixed(2)} kg
+                <input type="hidden" name="quantity[]" value="${quantity.toFixed(2)}">
+            </td>
+            <td><button type="button" class="table-delete">Delete</button></td>
+        `;
+
+        tr.querySelector(".table-delete").addEventListener("click", () => {
+            tr.remove();
+            updateRowCount();
+        });
+
+        batchBody.appendChild(tr);
+        updateRowCount();
+        resetCurrentRow();
+    });
+
+    function updateRowCount() {
+        const count = batchBody.querySelectorAll("tr:not(#emptyRow)").length;
+        rowCount.textContent = count;
+
+        if (count === 0 && !document.getElementById("emptyRow")) {
+            batchBody.innerHTML = `<tr id="emptyRow"><td colspan="7" class="empty">No rows added yet.</td></tr>`;
+        }
+    }
+
+    connectButton.addEventListener("click", startPolling);
+    stopButton.addEventListener("click", stopPolling);
+    capacityInput.addEventListener("change", updateCapacityNote);
+    cansInput.addEventListener("input", updateCapacityNote);
+    dateInput.addEventListener("change", updateSummary);
+    shiftInput.addEventListener("change", updateSummary);
+
+    document.getElementById("weighmentForm").addEventListener("submit", event => {
+        const count = batchBody.querySelectorAll("tr:not(#emptyRow)").length;
+        if (count === 0) {
+            event.preventDefault();
+            alert("Add at least one row to the batch before saving.");
+        }
+    });
+
+    updateCapacityNote();
+    updateSummary();
+})();
+</script>
+{% endblock %}
